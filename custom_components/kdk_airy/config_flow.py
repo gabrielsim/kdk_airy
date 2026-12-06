@@ -10,17 +10,26 @@ import voluptuous as vol
 
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import InvalidAuth, KdkApiClient, KdkApiError
-from .const import DOMAIN, LOGGER
+from .const import CONF_BEEP, DOMAIN, LOGGER
 
 
 class KdkAiryFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     """Config flow for KDK Airy."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,
+    ) -> KdkAiryOptionsFlow:
+        """Return the options flow."""
+        return KdkAiryOptionsFlow()
 
     async def async_step_user(
         self,
@@ -124,4 +133,28 @@ class KdkAiryFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             ),
             description_placeholders={CONF_USERNAME: entry.data[CONF_USERNAME]},
             errors=_errors,
+        )
+
+
+class KdkAiryOptionsFlow(config_entries.OptionsFlow):
+    """Options for KDK Airy."""
+
+    async def async_step_init(
+        self, user_input: dict | None = None
+    ) -> data_entry_flow.FlowResult:
+        """Ask whether the fans should beep on a command."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        # self.config_entry is only set for us from Home Assistant 2024.11
+        entry = self.hass.config_entries.async_get_entry(self.handler)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_BEEP,
+                        default=entry.options.get(CONF_BEEP, True),
+                    ): selector.BooleanSelector(),
+                }
+            ),
         )
