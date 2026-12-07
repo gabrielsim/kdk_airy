@@ -54,7 +54,7 @@ The KDK account is still used to find your fans and their names, and as a fallba
 
 Requirements for local control:
 - Home Assistant must be on the same subnet as the fans. It finds them with a UDP broadcast on port 50125; they don't advertise over mDNS.
-- Home Assistant needs host networking (Home Assistant OS and Supervised have it; for Docker, use `--network host`).
+- Home Assistant needs host networking (Home Assistant OS and Supervised have it; for Docker, use `--network host`). Docker on macOS (OrbStack, Docker Desktop) can't provide this, so the integration runs cloud-only there; see [#15](https://github.com/gabrielsim/kdk_airy/issues/15) for a community workaround.
 - UDP port 3610 must be free on the Home Assistant host. If another integration (e.g. ECHONET Lite) is using it, a warning is logged and the integration runs cloud-only.
 
 ## Supported features
@@ -66,6 +66,9 @@ Requirements for local control:
 - Light brightness can be set at 10% intervals, rounded up, i.e. 82% -> 90%.
 - Light temperature can be changed.
 - Light brightness at 10% / 20% / 30% is reserved for night light feature and corresponds to Low / Medium / High night light.
+
+### Options
+- The fan beeps when it takes a command. To silence commands from Home Assistant, turn off **Beep when a command is sent** under **Settings > Devices & services > KDK Airy > Configure**. The remote and the KDK app still beep.
 
 ## Actions
 ### `kdk_airy.set_fan_and_light`

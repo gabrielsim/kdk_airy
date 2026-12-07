@@ -14,6 +14,7 @@ from homeassistant.loader import async_get_loaded_integration
 
 from .api import KdkApiClient
 from .client import KdkHybridClient
+from .const import CONF_BEEP
 from .local import subnet_broadcast_addresses
 from .coordinator import KdkAiryDataUpdateCoordinator
 from .data import KdkConfigEntry, KdkData
@@ -35,7 +36,8 @@ async def async_setup_entry(
             username=entry.data[CONF_USERNAME],
             password=entry.data[CONF_PASSWORD],
             session=async_get_clientsession(hass),
-        )
+        ),
+        beep=entry.options.get(CONF_BEEP, True),
     )
     coordinator = KdkAiryDataUpdateCoordinator(hass=hass, api=client)
 
@@ -58,8 +60,14 @@ async def async_setup_entry(
         raise
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
     return True
+
+
+async def async_reload_entry(hass: HomeAssistant, entry: KdkConfigEntry) -> None:
+    """Apply changed options."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(

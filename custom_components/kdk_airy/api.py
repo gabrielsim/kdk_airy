@@ -127,6 +127,8 @@ class KdkDeviceSettings:
     )
     light_night_light_brightness: Literal["low", "medium", "high"] | None = None
 
+    beep: bool = True  # whether the fan beeps when it takes the command
+
     @staticmethod
     def parse_data_packet(packet: str):
         "Parse the packet and return the parsed KdkDeviceSettings."
@@ -182,7 +184,7 @@ class KdkDeviceSettings:
 
         remote_ctl_setting = "930142"
         ctl_opt_source = "FD0104"
-        buzzer = "FC0130"
+        buzzer = "FC0130" if self.beep else "FC0131"
         melody = "FE0140"
         fan_power = {True: "800130", False: "800131"}.get(self.fan_power, None)
         if self.fan_power:

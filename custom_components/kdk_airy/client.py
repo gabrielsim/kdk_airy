@@ -45,9 +45,10 @@ BUSY_RETRY = 0.3  # wait between requests while a fan is still busy with a comma
 class KdkHybridClient:
     "KDK client that talks to fans on the LAN when it can and the cloud when it can't."
 
-    def __init__(self, cloud: KdkApiClient) -> None:
+    def __init__(self, cloud: KdkApiClient, beep: bool = True) -> None:
         "Wrap a cloud client."
         self._cloud = cloud
+        self._beep = beep
         self._local: LocalTransport | None = None
         self._broadcast: list[str] = []
         self._devices: list[KdkDevice] | None = None
@@ -297,6 +298,7 @@ class KdkHybridClient:
         self, appliance_id: str, desired_setting: KdkDeviceSettings
     ) -> None:
         "Apply settings, locally if the fan is reachable, else through the cloud."
+        desired_setting.beep = self._beep
         # Settings are absolute, so a command still waiting when a newer one for
         # the same part (fan or light) arrives is dropped: dragging a slider
         # sends where it stopped, not every step on the way.
