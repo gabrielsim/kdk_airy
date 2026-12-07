@@ -25,5 +25,17 @@
             "connection": "Unable to connect to the server.",
             "unknown": "Unknown error occurred."
         }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "data": {
+                    "beep": "Beep when a command is sent"
+                },
+                "data_description": {
+                    "beep": "Turn off to change fan and light settings silently. The remote and the KDK app still beep."
+                }
+            }
+        }
     }
 }

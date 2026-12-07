@@ -123,7 +123,7 @@ def settings_to_props(settings) -> Props:
     """
     props: Props = [
         (0xFD, b"\x03"),  # control source: in-house app
-        (0xFC, b"\x30"),  # buzzer on, as the cloud packet does
+        (0xFC, b"\x30" if settings.beep else b"\x31"),  # buzzer
         (0xFE, b"\x40"),  # no melody
     ]
 

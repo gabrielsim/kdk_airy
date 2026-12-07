@@ -67,6 +67,9 @@ Requirements for local control:
 - Light temperature can be changed.
 - Light brightness at 10% / 20% / 30% is reserved for night light feature and corresponds to Low / Medium / High night light.
 
+### Options
+- The fan beeps when it takes a command. To silence commands from Home Assistant, turn off **Beep when a command is sent** under **Settings > Devices & services > KDK Airy > Configure**. The remote and the KDK app still beep.
+
 ## Troubleshooting
 - To see what the integration is doing, including whether fans are reached locally, turn on debug logging. Add this to `configuration.yaml` and restart:
 
