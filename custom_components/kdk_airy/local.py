@@ -111,8 +111,8 @@ def status_props(has_lights: bool) -> Props:
 def settings_to_props(settings) -> Props:
     """Build a local SetC from a KdkDeviceSettings.
 
-    Only frame shapes measured as accepted are produced:
-      fan    off: 80=31              on: 80=30 F0 F1 F2=31
+    Fan and light properties must accompany their respective power properties:
+      fan    off: 80=31              on: 80=30 [F0] [F1] [F2]
       light  off: F3=31  day: F3=30 F4=42 F5 F6  night: F3=30 F4=43 F7
     A fan property is refused unless 0x80 is in the frame. A light property is
     refused unless 0xF3 is in the frame *and on*, and each light mode only
@@ -138,7 +138,8 @@ def settings_to_props(settings) -> Props:
             props.append(
                 (0xF1, {"forward": b"\x41", "reverse": b"\x42"}[settings.fan_direction])
             )
-        props.append((0xF2, b"\x31"))  # fluctuation off, as the cloud packet does
+        if settings.fan_yuragi is not None:
+            props.append((0xF2, b"\x30" if settings.fan_yuragi else b"\x31"))
 
     if settings.light_power is False:
         props.append((0xF3, b"\x31"))

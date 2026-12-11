@@ -117,6 +117,7 @@ class KdkDeviceSettings:
         None  # Valid values are 10, 20, ... 90, 100 (increment of 10)
     )
     fan_direction: Literal["forward", "reverse"] | None = None
+    fan_yuragi: bool | None = None
 
     has_light: bool | None = True
     light_power: bool | None = None
@@ -149,6 +150,9 @@ class KdkDeviceSettings:
             settings.fan_direction = {"1": "forward", "2": "reverse"}[
                 re.findall(r"(?<=00F1014)\w{1}", packet)[0]
             ]
+
+        if yuragi := re.search(r"00F201(30|31)", packet):
+            settings.fan_yuragi = yuragi[1] == "30"
 
         with contextlib.suppress(Exception):
             settings.light_power = {"0": True, "1": False}[
