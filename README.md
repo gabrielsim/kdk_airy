@@ -61,6 +61,7 @@ Requirements for local control:
 ### Fan
 - Fan speed can be set at 10% intervals, rounded up, i.e. 82% -> 90%. 0% turns the fan off.
 - Fan direction can be set (forward/reverse).
+- Compatible fans have a **1/f Yuragi** switch for their native breeze mode. The fan must be running and reachable over the LAN to change this setting. Local speed and direction commands preserve Yuragi. A regular fan command routed through the cloud can still switch Yuragi off.
 
 ### Light
 - Light brightness can be set at 10% intervals, rounded up, i.e. 82% -> 90%.

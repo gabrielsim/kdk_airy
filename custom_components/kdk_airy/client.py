@@ -57,6 +57,7 @@ class KdkHybridClient:
         self._last_discovery = 0.0
         self._discovery_task: asyncio.Task | None = None
         self._all_local = False
+        self._local_status_ids: set[str] = set()
         self._cloud_auth_failed = False
         self._command_locks: dict[str, asyncio.Lock] = {}
         self._command_seq: dict[tuple[str, bool, bool], int] = {}
@@ -72,6 +73,10 @@ class KdkHybridClient:
         if device.has_lights is not None:
             return device.has_lights
         return self._lights.get(device.appliance_id)
+
+    def has_local_status(self, device: KdkDevice) -> bool:
+        """Whether the most recent poll reached this fan over the LAN."""
+        return self._local is not None and device.appliance_id in self._local_status_ids
 
     @property
     def cloud_auth_failed(self) -> bool:
@@ -220,6 +225,7 @@ class KdkHybridClient:
     ) -> dict[str, KdkDeviceSettings]:
         self._cloud_auth_failed = False
         if self._local is None:
+            self._local_status_ids.clear()
             return await self._cloud.get_statuses(devices) if devices else {}
 
         if any(d.hashed_guid not in self._ips for d in devices):
@@ -247,6 +253,7 @@ class KdkHybridClient:
                 packet=props_to_cloud_packet(result)
             )
 
+        self._local_status_ids = set(statuses)
         self._all_local = bool(devices) and not cloud
         if not cloud:
             return statuses
@@ -294,6 +301,38 @@ class KdkHybridClient:
 
     # ----------------------------------------------------------------- commands
 
+    async def set_yuragi(self, device: KdkDevice, enabled: bool) -> None:
+        """Change the native breeze mode on a running fan and verify its state."""
+        device = device._replace(has_lights=self.has_lights(device))
+        async with self._command_locks.setdefault(device.appliance_id, asyncio.Lock()):
+            ip = self._ips.get(device.hashed_guid)
+            if self._local is None or ip is None:
+                raise CommandInvalid("Yuragi requires a local connection to the fan")
+
+            status = KdkDeviceSettings.parse_data_packet(
+                props_to_cloud_packet(await self._async_local_status(device))
+            )
+            if status.fan_yuragi is None:
+                raise CommandInvalid("The fan did not report its Yuragi state")
+            if status.fan_yuragi is enabled:
+                return
+            if status.fan_power is not True:
+                raise CommandInvalid("Turn on the fan before changing Yuragi")
+            if self._ips.get(device.hashed_guid) != ip:
+                raise CommandInvalid("The fan's local address changed; try Yuragi again")
+
+            desired_setting = KdkDeviceSettings(
+                fan_power=True, fan_yuragi=enabled, beep=self._beep
+            )
+            await self._async_apply_local_settings(device, ip, desired_setting)
+            if self._ips.get(device.hashed_guid) != ip:
+                raise CommandInvalid("The fan's local address changed during the command")
+            updated = KdkDeviceSettings.parse_data_packet(
+                props_to_cloud_packet(await self._async_local_status(device))
+            )
+            if updated.fan_yuragi is not enabled:
+                raise CommandInvalid("The fan did not confirm the requested Yuragi state")
+
     async def change_settings(
         self, appliance_id: str, desired_setting: KdkDeviceSettings
     ) -> None:
@@ -325,33 +364,40 @@ class KdkHybridClient:
         ip = self._ips.get(device.hashed_guid) if device else None
 
         if self._local is not None and ip is not None:
-            props = settings_to_props(desired_setting)
             try:
-                esv, reply = await self._async_local_set(device, ip, props)
+                await self._async_apply_local_settings(device, ip, desired_setting)
             except OSError as err:  # includes TimeoutError and ConnectionError
                 LOGGER.warning(
                     f"{device.name} didn't answer locally ({err}), using the cloud"
                 )
                 self._record_miss(device)
             else:
-                if esv == ESV_SET_RES:
-                    LOGGER.debug(f"{device.name} set locally: {desired_setting}")
-                    return
-                # SetC_SNA isn't all-or-nothing: the accepted properties have
-                # already applied. Retrying via the cloud would be refused too.
-                refused = [f"{epc:02X}" for epc, edt in reply if edt]
-                if len(refused) == len(props):
-                    raise CommandInvalid(
-                        f"{device.name} stayed busy for {COMMAND_TIMEOUT:.0f}s and "
-                        f"refused the command (ESV {esv:02X})"
-                    )
-                raise CommandInvalid(
-                    f"{device.name} refused {', '.join(refused) or 'the command'} "
-                    f"(ESV {esv:02X})"
-                )
+                return
 
         await self._cloud.change_settings(
             appliance_id=appliance_id, desired_setting=desired_setting
+        )
+
+    async def _async_apply_local_settings(
+        self, device: KdkDevice, ip: str, desired_setting: KdkDeviceSettings
+    ) -> None:
+        """Apply an acknowledged LAN command or raise if the fan rejected it."""
+        props = settings_to_props(desired_setting)
+        esv, reply = await self._async_local_set(device, ip, props)
+        if esv == ESV_SET_RES:
+            LOGGER.debug(f"{device.name} set locally: {desired_setting}")
+            return
+        # SetC_SNA isn't all-or-nothing: the accepted properties have already
+        # applied. Retrying via the cloud would be refused too.
+        refused = [f"{epc:02X}" for epc, edt in reply if edt]
+        if len(refused) == len(props):
+            raise CommandInvalid(
+                f"{device.name} stayed busy for {COMMAND_TIMEOUT:.0f}s and "
+                f"refused the command (ESV {esv:02X})"
+            )
+        raise CommandInvalid(
+            f"{device.name} refused {', '.join(refused) or 'the command'} "
+            f"(ESV {esv:02X})"
         )
 
     async def _async_local_set(

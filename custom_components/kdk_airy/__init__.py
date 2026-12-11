@@ -22,6 +22,7 @@ from .data import KdkConfigEntry, KdkData
 PLATFORMS: list[Platform] = [
     Platform.FAN,
     Platform.LIGHT,
+    Platform.SWITCH,
 ]
 
 
