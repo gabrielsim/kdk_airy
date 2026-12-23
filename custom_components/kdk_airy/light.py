@@ -1,6 +1,5 @@
 """Light platform for integration_blueprint."""
 
-from datetime import datetime
 import math
 
 from homeassistant.components.light import (
@@ -99,7 +98,6 @@ class IntegrationBlueprintLight(CoordinatorEntity, LightEntity):
         self._appliance_id = appliance_id
         self._api = api
         self._attr_unique_id = f"{appliance_id}_light"
-        self._last_change = datetime(1970, 1, 1)
 
     @property
     def available(self):
@@ -144,8 +142,10 @@ class IntegrationBlueprintLight(CoordinatorEntity, LightEntity):
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
 
-        if self.coordinator.data["polled_time"] < self._last_change.timestamp():
-            LOGGER.warning("Coordinator data is stale, skipping")
+        if self.coordinator.is_stale(self._appliance_id):
+            LOGGER.debug("Coordinator data is stale, skipping")
+            if not self.coordinator.last_update_success:
+                self.async_write_ha_state()  # mark device as unavailable
             return
 
         device_settings: KdkDeviceSettings = self.coordinator.data.get(
@@ -181,12 +181,11 @@ class IntegrationBlueprintLight(CoordinatorEntity, LightEntity):
 
         LOGGER.info(f"Set light settings: {settings}")
 
-        self._last_change = datetime.now()
-
-        await self._api.change_settings(
-            appliance_id=self._appliance_id,
-            desired_setting=settings,
-        )
+        with self.coordinator.command(self._appliance_id):
+            await self._api.change_settings(
+                appliance_id=self._appliance_id,
+                desired_setting=settings,
+            )
 
     async def async_turn_on(self, **kwargs) -> None:
         """Turn the light on."""
