@@ -1,5 +1,6 @@
 """Tests for the kdk_airy.set_fan_and_light action."""
 
+from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
@@ -178,5 +179,27 @@ async def test_failed_command_reverts_fan_state(hass, setup):
         pytest.raises(CommandInvalid),
     ):
         await _call(hass, "fan.bed", fan_on=True, light_on=True)
+    assert hass.states.get("fan.bed").state == "off"
+    assert hass.states.get("light.bed").state == "off"
+
+
+async def test_poll_overlapping_the_command_is_ignored(hass, setup):
+    on = apply_settings(STATUS, KdkDeviceSettings(fan_power=True, light_power=True))
+    coordinator = (await setup([KNOWN], {"a1": on})).runtime_data.coordinator
+    overlapping = {}
+
+    async def change_settings(**kwargs):
+        # A poll starts now, before the fan has applied the command
+        overlapping.update({"a1": on, "polled_time": datetime.now().timestamp()})
+        coordinator.async_set_updated_data(dict(overlapping))
+        assert hass.states.get("fan.bed").state == "off"
+
+    with (
+        patch.object(KdkHybridClient, "change_settings", side_effect=change_settings),
+        patch.object(coordinator, "async_request_refresh", AsyncMock()),
+    ):
+        await _call(hass, "fan.bed", fan_on=False, light_on=False)
+    # The same poll finishing after the command is just as old
+    coordinator.async_set_updated_data(dict(overlapping))
     assert hass.states.get("fan.bed").state == "off"
     assert hass.states.get("light.bed").state == "off"

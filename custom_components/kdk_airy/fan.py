@@ -101,7 +101,6 @@ class IntegrationBlueprintFan(CoordinatorEntity, FanEntity, RestoreEntity):
         self._api = api
         self._device = device
         self._attr_unique_id = f"{appliance_id}_fan"
-        self._last_change = datetime(1970, 1, 1)
         self._last_known_speed: int = 100  # default fallback speed
 
     @property
@@ -136,8 +135,10 @@ class IntegrationBlueprintFan(CoordinatorEntity, FanEntity, RestoreEntity):
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
 
-        if self.coordinator.data["polled_time"] < self._last_change.timestamp():
-            LOGGER.warning("Coordinator data is stale, skipping")
+        if self.coordinator.is_stale(self._appliance_id):
+            LOGGER.debug("Coordinator data is stale, skipping")
+            if not self.coordinator.last_update_success:
+                self.async_write_ha_state()  # mark device as unavailable
             return
 
         device_settings: KdkDeviceSettings = self.coordinator.data.get(
@@ -172,12 +173,12 @@ class IntegrationBlueprintFan(CoordinatorEntity, FanEntity, RestoreEntity):
         self._attr_current_direction = settings.fan_direction
 
         self.async_write_ha_state()
-        self._last_change = datetime.now()
 
-        await self._api.change_settings(
-            appliance_id=self._appliance_id,
-            desired_setting=settings,
-        )
+        with self.coordinator.command(self._appliance_id):
+            await self._api.change_settings(
+                appliance_id=self._appliance_id,
+                desired_setting=settings,
+            )
 
     async def async_set_percentage(self, percentage: int) -> None:
         """Set the speed percentage of the fan."""
@@ -265,14 +266,14 @@ class IntegrationBlueprintFan(CoordinatorEntity, FanEntity, RestoreEntity):
                 self._last_known_speed = settings.fan_volume
             if settings.fan_direction:
                 self._attr_current_direction = settings.fan_direction
-            self._last_change = datetime.now()
             self.async_write_ha_state()
 
         try:
-            await self._api.change_settings(
-                appliance_id=self._appliance_id,
-                desired_setting=settings,
-            )
+            with self.coordinator.command(self._appliance_id):
+                await self._api.change_settings(
+                    appliance_id=self._appliance_id,
+                    desired_setting=settings,
+                )
         except Exception:
             # the fan didn't change: don't keep showing that it did
             (
