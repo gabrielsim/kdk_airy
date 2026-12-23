@@ -109,6 +109,8 @@ class IntegrationBlueprintFan(CoordinatorEntity, FanEntity, RestoreEntity):
 
         if self.coordinator.is_stale(self._appliance_id):
             LOGGER.debug("Coordinator data is stale, skipping")
+            if not self.coordinator.last_update_success:
+                self.async_write_ha_state()  # mark device as unavailable
             return
 
         device_settings: KdkDeviceSettings = self.coordinator.data.get(
